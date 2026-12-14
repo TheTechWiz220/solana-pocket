@@ -1,17 +1,23 @@
 # Solana Pocket
 
-**A mobile-first market and wallet companion for everyday Solana users.**
+**Your Solana essentials, in your pocket.**
 
-Solana Pocket brings essential crypto market information and basic wallet visibility into one simple interface. The project is focused on making Solana easier to follow and use, with a practical, lightweight experience for mobile users.
+Solana Pocket is a lightweight, mobile-first market and wallet companion built by **TheTechWiz**. It brings everyday Solana market visibility, token discovery, and basic wallet information into one simple interface, with a focus on practical access for users in The Gambia and across Africa.
+
+## Live project
+
+- **Source code:** https://github.com/TheTechWiz220/solana-pocket
 
 ## Features
 
-- **Market dashboard:** View market prices and 24-hour market movements for selected cryptocurrencies.
-- **Token watchlist:** Search for supported tokens and save favorites locally.
-- **Market charts:** View 7-day price trends.
-- **Phantom wallet connection:** Connect or disconnect a Phantom-compatible Solana wallet.
-- **SOL balance:** View your connected wallet's SOL balance and estimated USD value.
-- **Automatic refresh:** Refresh market data and wallet balance periodically.
+- **Solana market dashboard:** View prices and 24-hour movements for selected crypto assets.
+- **Token watchlist:** Search supported assets and save favorites locally.
+- **7-day market trends:** View price sparklines for supported market assets.
+- **Long-tail Solana token lookup:** Discover a token by its Solana mint address, including assets outside the default market overview.
+- **On-chain token metrics:** View available USD price, 24-hour price change, market cap, 24-hour volume, and pool reserves.
+- **Phantom wallet connection:** Connect and disconnect a Phantom-compatible Solana wallet.
+- **SOL balance:** View the connected wallet's SOL balance and estimated USD value.
+- **Automatic refresh:** Periodically refresh market information and wallet balance.
 - **Responsive interface:** Designed for desktop and mobile screens.
 
 ## Technology
@@ -20,50 +26,42 @@ Solana Pocket brings essential crypto market information and basic wallet visibi
 - TypeScript
 - Vite
 - CSS
-- CoinGecko API for market data
+- CoinGecko API for market data and on-chain token metrics
+- Vercel serverless function for secure CoinGecko API requests
 - Solana JSON-RPC for wallet balance queries
 - Phantom browser wallet provider
 
-## Getting Started
+## Getting started
 
 ### Requirements
 
-- Node.js (20.19+ or 22.12+)
+- Node.js 20.19+ or 22.12+
 - npm
 - A modern browser
-- Phantom wallet for wallet connection
+- Phantom wallet (optional, for wallet features)
 
 ### Installation
 
 Clone the repository and enter the frontend directory:
 
 ```bash
-git clone <REPOSITORY_URL>
+git clone https://github.com/TheTechWiz220/solana-pocket.git
 cd solana-pocket/frontend
-```
-
-Install dependencies:
-
-```bash
 npm ci
 ```
 
-Start the development server:
+Start the Vite development server:
 
 ```bash
 npm run dev
 ```
 
-### Production Build
+### Checks
+
+Build the frontend:
 
 ```bash
 npm run build
-```
-
-Preview the production build:
-
-```bash
-npm run preview
 ```
 
 Run lint checks:
@@ -72,27 +70,44 @@ Run lint checks:
 npm run lint
 ```
 
-## Wallet and Market Data
+Preview the production frontend build:
 
-Market information is retrieved from CoinGecko.
+```bash
+npm run preview
+```
 
-Wallet connectivity uses the Phantom browser provider. SOL balance information is queried through a Solana mainnet RPC endpoint.
+## CoinGecko API configuration
 
-Wallet connection requires Phantom to be installed and available in the browser.
+The long-tail token lookup uses the CoinGecko Onchain API through the Vercel serverless function at `/api/token`.
 
-## Project Status
+Set the following environment variable in the Vercel project settings:
 
-Solana Pocket is currently a hackathon MVP.
+```text
+COINGECKO_API_KEY
+```
 
-The current focus is a useful, lightweight Solana companion: market visibility, token watchlists, Phantom connectivity, and SOL balance information.
+Keep the key server-side. Do not expose it through a `VITE_`-prefixed variable, commit it to source control, or place it in frontend code.
+
+The token lookup accepts a Solana mint address and returns available metrics. Some metrics may be unavailable for individual tokens. Pool reserves are a market-depth indicator, not a guarantee of executable liquidity.
+
+**Market data attribution:** Data by CoinGecko API.
+
+## Wallet and network
+
+Wallet connectivity uses the Phantom browser provider. SOL balance information is queried through a Solana mainnet RPC endpoint. Wallet connection requires Phantom to be installed and available in the browser.
+
+## Project status
+
+Solana Pocket is a hackathon MVP. The current implementation focuses on market visibility, token watchlists, long-tail Solana token discovery, Phantom connectivity, and SOL balance information.
 
 Potential future improvements include:
+
 - Local currency estimates, including GMD.
 - Clearer explanations of crypto market activity.
 - Expanded wallet activity and transaction insights.
 - An optional AI-powered intelligence layer.
 
-These are future roadmap items, not claims about existing functionality.
+These are roadmap ideas, not features currently claimed as implemented.
 
 ## Vision
 
