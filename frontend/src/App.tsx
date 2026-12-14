@@ -17,6 +17,15 @@ declare global {
   }
 }
 
+type LongTailToken = {
+  address: string
+  priceUsd: number
+  priceChange24h: number | null
+  marketCapUsd: number | null
+  volume24hUsd: number | null
+  reserveUsd: number | null
+}
+
 type Coin = {
   id: string
   symbol: string
@@ -87,6 +96,10 @@ function App() {
   const [solBalance, setSolBalance] = useState<number | null>(null)
   const [walletLoading, setWalletLoading] = useState(false)
   const [walletError, setWalletError] = useState('')
+  const [tokenAddress, setTokenAddress] = useState('')
+  const [longTailToken, setLongTailToken] = useState<LongTailToken | null>(null)
+  const [tokenLoading, setTokenLoading] = useState(false)
+  const [tokenError, setTokenError] = useState('')
 
   const getPhantom = (): PhantomProvider | undefined => {
     const provider = window.phantom?.solana ?? window.solana
@@ -124,8 +137,29 @@ function App() {
     }
   }, [])
 
-  const connectWallet = async () => {
-    const provider = getPhantom()
+  const lookupLongTailToken = async () => {
+    const address = tokenAddress.trim()
+    if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address)) {
+      setTokenError('Enter a valid Solana token mint address.')
+      setLongTailToken(null)
+      return
+    }
+    setTokenLoading(true)
+    setTokenError('')
+    setLongTailToken(null)
+    try {
+      const response = await fetch('/api/token?address=' + encodeURIComponent(address))
+      const payload = await response.json() as LongTailToken & { error?: string }
+      if (!response.ok) throw new Error(payload.error || 'Token lookup failed (' + response.status + ').')
+      setLongTailToken(payload)
+    } catch (err) {
+      setTokenError(err instanceof Error ? err.message : 'Unable to look up this token.')
+    } finally {
+      setTokenLoading(false)
+    }
+  }
+
+  const connectWallet = async () => {    const provider = getPhantom()
     if (!provider) {
       setWalletError('Phantom was not detected. Install or unlock the Phantom browser extension.')
       return
@@ -404,6 +438,39 @@ function App() {
         <div className="table-footer">
           <span>{visibleCoins.length} assets shown</span>
           <span>{lastUpdated ? `Updated ${lastUpdated.toLocaleTimeString()}` : 'Waiting for market data'}</span>
+        </div>
+      </section>
+
+      <section className="long-tail-section">
+        <div className="long-tail-heading">
+          <div>
+            <p className="eyebrow">ON-CHAIN DISCOVERY</p>
+            <h2>Explore a Solana token</h2>
+            <p>Look up long-tail tokens by their mint address, beyond the assets in the market overview.</p>
+          </div>
+          <span className="long-tail-source">Data by CoinGecko API</span>
+        </div>
+        <div className="token-lookup">
+          <label htmlFor="token-mint">SOLANA TOKEN MINT ADDRESS</label>
+          <div className="token-lookup-controls">
+            <input id="token-mint" value={tokenAddress} onChange={(event) => setTokenAddress(event.target.value)} placeholder="Paste a Solana token mint address" maxLength={44} autoComplete="off" spellCheck={false} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); void lookupLongTailToken() } }} />
+            <button type="button" onClick={() => void lookupLongTailToken()} disabled={tokenLoading || !tokenAddress.trim()}>{tokenLoading ? 'Looking up...' : 'Look up token'}</button>
+          </div>
+          {tokenError && <div className="token-error" role="alert">{tokenError}</div>}
+          {longTailToken && (
+            <div className="token-result">
+              <div className="token-result-title">
+                <div><span className="token-result-kicker">TOKEN PRICE</span><strong>{money(longTailToken.priceUsd)}</strong><span className="token-address">{longTailToken.address.slice(0, 7)}...{longTailToken.address.slice(-7)}</span></div>
+                <span className={`token-change ${(longTailToken.priceChange24h ?? 0) >= 0 ? 'up' : 'down'}`}>{longTailToken.priceChange24h == null ? '24h change unavailable' : `${longTailToken.priceChange24h >= 0 ? '+' : ''}${longTailToken.priceChange24h.toFixed(2)}% · 24h`}</span>
+              </div>
+              <div className="token-metrics">
+                <div><span>MARKET CAP</span><strong>{longTailToken.marketCapUsd == null ? '—' : money(longTailToken.marketCapUsd)}</strong></div>
+                <div><span>24H VOLUME</span><strong>{longTailToken.volume24hUsd == null ? '—' : money(longTailToken.volume24hUsd)}</strong></div>
+                <div><span>POOL RESERVES</span><strong>{longTailToken.reserveUsd == null ? '—' : money(longTailToken.reserveUsd)}</strong></div>
+              </div>
+              <p className="token-note">Metrics are shown only when CoinGecko has data. Pool reserves are a market-depth indicator, not a guaranteed executable liquidity amount.</p>
+            </div>
+          )}
         </div>
       </section>
 
