@@ -18,7 +18,7 @@ type CoinGeckoAttributes = {
 }
 
 const numericValue = (values: Record<string, string | number | null> | undefined, address: string) => {
-  const value = values?.[address]
+  const value = values?.[address] ?? values?.['solana:' + address]
   if (value === null || value === undefined || value === '') return null
   const parsed = Number(value)
   return Number.isFinite(parsed) ? parsed : null
