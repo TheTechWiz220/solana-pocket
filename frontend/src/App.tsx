@@ -1,20 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { getWallets } from '@wallet-standard/app'
 import './App.css'
 
-type PhantomProvider = {
-  isPhantom?: boolean
-  publicKey?: { toString: () => string } | null
-  connect: () => Promise<{ publicKey: { toString: () => string } }>
-  disconnect: () => Promise<void>
-  on: (event: 'accountChanged', callback: (publicKey: { toString: () => string } | null) => void) => void
-  off?: (event: 'accountChanged', callback: (publicKey: { toString: () => string } | null) => void) => void
+type StandardAccount = { address: string }
+type StandardWallet = {
+  name: string
+  icon: string
+  chains: readonly string[]
+  accounts: readonly StandardAccount[]
+  features: Record<string, unknown>
 }
-
-declare global {
-  interface Window {
-    phantom?: { solana?: PhantomProvider }
-    solana?: PhantomProvider
-  }
+type WalletConnectFeature = { connect: () => Promise<{ accounts: readonly StandardAccount[] }> }
+type WalletDisconnectFeature = { disconnect: () => Promise<void> }
+type WalletEventsFeature = {
+  on: (event: 'change', callback: (change: { accounts?: readonly StandardAccount[] }) => void) => () => void
 }
 
 type LongTailToken = {
@@ -93,6 +92,9 @@ function App() {
   })
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
   const [walletAddress, setWalletAddress] = useState<string | null>(null)
+  const [availableWallets, setAvailableWallets] = useState<StandardWallet[]>([])
+  const [selectedWallet, setSelectedWallet] = useState<StandardWallet | null>(null)
+  const [walletDialogOpen, setWalletDialogOpen] = useState(false)
   const [solBalance, setSolBalance] = useState<number | null>(null)
   const [walletLoading, setWalletLoading] = useState(false)
   const [walletError, setWalletError] = useState('')
@@ -101,10 +103,23 @@ function App() {
   const [tokenLoading, setTokenLoading] = useState(false)
   const [tokenError, setTokenError] = useState('')
 
-  const getPhantom = (): PhantomProvider | undefined => {
-    const provider = window.phantom?.solana ?? window.solana
-    return provider?.isPhantom ? provider : undefined
-  }
+  useEffect(() => {
+    const registry = getWallets()
+    const refreshWallets = () => {
+      const discovered = registry.get() as unknown as StandardWallet[]
+      setAvailableWallets(discovered.filter((wallet) =>
+        wallet.chains.some((chain) => chain.startsWith('solana:')) &&
+        typeof (wallet.features['standard:connect'] as WalletConnectFeature | undefined)?.connect === 'function'
+      ))
+    }
+    refreshWallets()
+    const stopRegister = registry.on('register', refreshWallets)
+    const stopUnregister = registry.on('unregister', refreshWallets)
+    return () => {
+      stopRegister()
+      stopUnregister()
+    }
+  }, [])
 
   const loadWalletBalance = useCallback(async (address: string) => {
     try {
@@ -159,18 +174,18 @@ function App() {
     }
   }
 
-  const connectWallet = async () => {    const provider = getPhantom()
-    if (!provider) {
-      setWalletError('Phantom was not detected. Install or unlock the Phantom browser extension.')
-      return
-    }
-
+  const connectWallet = async (wallet: StandardWallet) => {
+    const connectFeature = wallet.features['standard:connect'] as WalletConnectFeature | undefined
+    if (!connectFeature) return
     setWalletLoading(true)
     setWalletError('')
     try {
-      const response = await provider.connect()
-      const address = response.publicKey.toString()
+      const response = await connectFeature.connect()
+      const address = response.accounts[0]?.address
+      if (!address) throw new Error('The selected wallet did not return a Solana account.')
+      setSelectedWallet(wallet)
       setWalletAddress(address)
+      setWalletDialogOpen(false)
       await loadWalletBalance(address)
     } catch (err) {
       setWalletError(err instanceof Error ? err.message : 'Wallet connection was cancelled or failed.')
@@ -180,29 +195,32 @@ function App() {
   }
 
   const disconnectWallet = async () => {
+    setWalletLoading(true)
     try {
-      await getPhantom()?.disconnect()
+      const disconnectFeature = selectedWallet?.features['standard:disconnect'] as WalletDisconnectFeature | undefined
+      await disconnectFeature?.disconnect()
+    } catch (err) {
+      setWalletError(err instanceof Error ? err.message : 'Unable to disconnect wallet.')
     } finally {
       setWalletAddress(null)
+      setSelectedWallet(null)
       setSolBalance(null)
+      setWalletLoading(false)
       setWalletError('')
     }
   }
 
   useEffect(() => {
-    const provider = getPhantom()
-    if (!provider) return
-
-    const handleAccountChanged = (publicKey: { toString: () => string } | null) => {
-      const address = publicKey?.toString() || null
+    if (!selectedWallet) return
+    const events = selectedWallet.features['standard:events'] as WalletEventsFeature | undefined
+    if (!events) return
+    return events.on('change', ({ accounts }) => {
+      const address = accounts?.[0]?.address || null
       setWalletAddress(address)
       setSolBalance(null)
       if (address) void loadWalletBalance(address)
-    }
-
-    provider.on('accountChanged', handleAccountChanged)
-    return () => provider.off?.('accountChanged', handleAccountChanged)
-  }, [loadWalletBalance])
+    })
+  }, [selectedWallet, loadWalletBalance])
 
   useEffect(() => {
     if (!walletAddress) return
@@ -290,13 +308,13 @@ function App() {
           <button
             className="wallet-button"
             type="button"
-            onClick={() => void (walletAddress ? disconnectWallet() : connectWallet())}
+            onClick={() => walletAddress ? void disconnectWallet() : setWalletDialogOpen(true)}
             disabled={walletLoading}
           >
             <span>{walletAddress ? '◉' : '↗'}</span>
             {walletLoading ? 'Connecting...' : walletAddress
               ? `${walletAddress.slice(0, 4)}...${walletAddress.slice(-4)}`
-              : 'Connect Phantom'}
+              : 'Connect Wallet'}
           </button>
         </div>
       </header>
@@ -346,10 +364,38 @@ function App() {
           <div className="summary-foot">
             {walletAddress && solBalance !== null && sol
               ? `≈ ${money(solBalance * sol.current_price)} USD`
-              : walletAddress ? 'Fetching wallet balance' : 'Connect Phantom to view portfolio'}
+              : walletAddress ? 'Fetching wallet balance' : 'Connect a wallet to view portfolio'}
           </div>
         </article>
       </section>
+      {walletDialogOpen && (
+        <div className="wallet-modal-backdrop" role="presentation" onClick={() => setWalletDialogOpen(false)}>
+          <section className="wallet-modal" role="dialog" aria-modal="true" aria-labelledby="wallet-modal-title" onClick={(event) => event.stopPropagation()}>
+            <div className="wallet-modal-heading">
+              <div><p className="eyebrow">SOLANA POCKET</p><h2 id="wallet-modal-title">Connect a wallet</h2></div>
+              <button type="button" className="wallet-modal-close" onClick={() => setWalletDialogOpen(false)} aria-label="Close wallet selection">×</button>
+            </div>
+            <p className="wallet-modal-copy">Choose any compatible Solana wallet installed in your browser.</p>
+            {availableWallets.length ? (
+              <div className="wallet-options">
+                {availableWallets.map((wallet) => (
+                  <button className="wallet-option" type="button" key={wallet.name} disabled={walletLoading} onClick={() => void connectWallet(wallet)}>
+                    <img src={wallet.icon} alt="" />
+                    <span>{wallet.name}</span>
+                    <span className="wallet-option-arrow">↗</span>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div className="wallet-empty">
+                <p>No compatible Solana wallets detected.</p>
+                <span>Install or unlock Brave Wallet, Phantom, Solflare, Backpack, or another Wallet Standard-compatible wallet, then refresh this page.</span>
+              </div>
+            )}
+            <p className="wallet-modal-note">Solana Pocket never asks for your recovery phrase or private keys.</p>
+          </section>
+        </div>
+      )}
       {walletError && (
         <div className="error-banner wallet-error">
           <span>{walletError}</span>
