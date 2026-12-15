@@ -15,6 +15,28 @@ type WalletDisconnectFeature = { disconnect: () => Promise<void> }
 type WalletEventsFeature = {
   on: (event: 'change', callback: (change: { accounts?: readonly StandardAccount[] }) => void) => () => void
 }
+type BraveSolanaProvider = {
+  isBraveWallet?: boolean
+  publicKey?: { toString: () => string } | null
+  connect: () => Promise<{ publicKey: { toString: () => string } }>
+  disconnect: () => Promise<void>
+  on: (event: 'accountChanged', callback: (publicKey: { toString: () => string } | null) => void) => void
+  off?: (event: 'accountChanged', callback: (publicKey: { toString: () => string } | null) => void) => void
+  removeListener?: (event: 'accountChanged', callback: (publicKey: { toString: () => string } | null) => void) => void
+}
+type WalletOption = {
+  id: string
+  name: string
+  icon: string
+  standardWallet?: StandardWallet
+  braveProvider?: BraveSolanaProvider
+}
+
+declare global {
+  interface Window {
+    braveSolana?: BraveSolanaProvider
+  }
+}
 
 type LongTailToken = {
   address: string
@@ -92,8 +114,8 @@ function App() {
   })
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
   const [walletAddress, setWalletAddress] = useState<string | null>(null)
-  const [availableWallets, setAvailableWallets] = useState<StandardWallet[]>([])
-  const [selectedWallet, setSelectedWallet] = useState<StandardWallet | null>(null)
+  const [availableWallets, setAvailableWallets] = useState<WalletOption[]>([])
+  const [selectedWallet, setSelectedWallet] = useState<WalletOption | null>(null)
   const [walletDialogOpen, setWalletDialogOpen] = useState(false)
   const [solBalance, setSolBalance] = useState<number | null>(null)
   const [walletLoading, setWalletLoading] = useState(false)
@@ -107,10 +129,37 @@ function App() {
     const registry = getWallets()
     const refreshWallets = () => {
       const discovered = registry.get() as unknown as StandardWallet[]
-      setAvailableWallets(discovered.filter((wallet) =>
-        wallet.chains.some((chain) => chain.startsWith('solana:')) &&
-        typeof (wallet.features['standard:connect'] as WalletConnectFeature | undefined)?.connect === 'function'
-      ))
+      const options: WalletOption[] = []
+      const braveProvider = window.braveSolana
+
+      // Brave exposes a Phantom-compatible provider, so identify it explicitly first.
+      if (braveProvider?.isBraveWallet === true) {
+        options.push({ id: 'brave', name: 'Brave Wallet', icon: '', braveProvider })
+      }
+
+      const standardOptions = discovered
+        .filter((wallet) =>
+          wallet.chains.some((chain) => chain.startsWith('solana:')) &&
+          typeof (wallet.features['standard:connect'] as WalletConnectFeature | undefined)?.connect === 'function'
+        )
+        .filter((wallet) => !/brave wallet/i.test(wallet.name))
+        .map((wallet) => ({
+          id: wallet.name.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+          name: wallet.name,
+          icon: wallet.icon,
+          standardWallet: wallet,
+        }))
+
+      const priority = ['phantom', 'backpack', 'solflare']
+      standardOptions.sort((a, b) => {
+        const rank = (name: string) => {
+          const index = priority.findIndex((item) => name.toLowerCase().includes(item))
+          return index === -1 ? priority.length : index
+        }
+        return rank(a.name) - rank(b.name) || a.name.localeCompare(b.name)
+      })
+      options.push(...standardOptions)
+      setAvailableWallets(options)
     }
     refreshWallets()
     const stopRegister = registry.on('register', refreshWallets)
@@ -174,14 +223,19 @@ function App() {
     }
   }
 
-  const connectWallet = async (wallet: StandardWallet) => {
-    const connectFeature = wallet.features['standard:connect'] as WalletConnectFeature | undefined
-    if (!connectFeature) return
+  const connectWallet = async (wallet: WalletOption) => {
     setWalletLoading(true)
     setWalletError('')
     try {
-      const response = await connectFeature.connect()
-      const address = response.accounts[0]?.address
+      let address: string | undefined
+      if (wallet.braveProvider) {
+        const response = await wallet.braveProvider.connect()
+        address = response.publicKey?.toString()
+      } else if (wallet.standardWallet) {
+        const connectFeature = wallet.standardWallet.features['standard:connect'] as WalletConnectFeature | undefined
+        const response = await connectFeature?.connect()
+        address = response?.accounts[0]?.address
+      }
       if (!address) throw new Error('The selected wallet did not return a Solana account.')
       setSelectedWallet(wallet)
       setWalletAddress(address)
@@ -197,8 +251,12 @@ function App() {
   const disconnectWallet = async () => {
     setWalletLoading(true)
     try {
-      const disconnectFeature = selectedWallet?.features['standard:disconnect'] as WalletDisconnectFeature | undefined
-      await disconnectFeature?.disconnect()
+      if (selectedWallet?.braveProvider) {
+        await selectedWallet.braveProvider.disconnect()
+      } else if (selectedWallet?.standardWallet) {
+        const disconnectFeature = selectedWallet.standardWallet.features['standard:disconnect'] as WalletDisconnectFeature | undefined
+        await disconnectFeature?.disconnect()
+      }
     } catch (err) {
       setWalletError(err instanceof Error ? err.message : 'Unable to disconnect wallet.')
     } finally {
@@ -212,7 +270,21 @@ function App() {
 
   useEffect(() => {
     if (!selectedWallet) return
-    const events = selectedWallet.features['standard:events'] as WalletEventsFeature | undefined
+    if (selectedWallet.braveProvider) {
+      const provider = selectedWallet.braveProvider
+      const handleAccountChanged = (publicKey: { toString: () => string } | null) => {
+        const address = publicKey?.toString() || null
+        setWalletAddress(address)
+        setSolBalance(null)
+        if (address) void loadWalletBalance(address)
+      }
+      provider.on('accountChanged', handleAccountChanged)
+      return () => {
+        provider.off?.('accountChanged', handleAccountChanged)
+        provider.removeListener?.('accountChanged', handleAccountChanged)
+      }
+    }
+    const events = selectedWallet.standardWallet?.features['standard:events'] as WalletEventsFeature | undefined
     if (!events) return
     return events.on('change', ({ accounts }) => {
       const address = accounts?.[0]?.address || null
@@ -379,8 +451,8 @@ function App() {
             {availableWallets.length ? (
               <div className="wallet-options">
                 {availableWallets.map((wallet) => (
-                  <button className="wallet-option" type="button" key={wallet.name} disabled={walletLoading} onClick={() => void connectWallet(wallet)}>
-                    <img src={wallet.icon} alt="" />
+                  <button className="wallet-option" type="button" key={wallet.id} disabled={walletLoading} onClick={() => void connectWallet(wallet)}>
+                    {wallet.icon ? <img src={wallet.icon} alt="" /> : <span className="wallet-option-icon">B</span>}
                     <span>{wallet.name}</span>
                     <span className="wallet-option-arrow">↗</span>
                   </button>
