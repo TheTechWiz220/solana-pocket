@@ -280,8 +280,8 @@ function App() {
       }
       provider.on('accountChanged', handleAccountChanged)
       return () => {
-        provider.off?.('accountChanged', handleAccountChanged)
-        provider.removeListener?.('accountChanged', handleAccountChanged)
+        if (provider.off) provider.off('accountChanged', handleAccountChanged)
+        else provider.removeListener?.('accountChanged', handleAccountChanged)
       }
     }
     const events = selectedWallet.standardWallet?.features['standard:events'] as WalletEventsFeature | undefined
