@@ -152,7 +152,8 @@ function App() {
 
       // Brave exposes a Phantom-compatible provider, so identify it explicitly first.
       if (braveProvider?.isBraveWallet === true) {
-        options.push({ id: 'brave', name: 'Brave Wallet', icon: '', braveProvider })
+        const braveStandardWallet = discovered.find((wallet) => /brave wallet/i.test(wallet.name))
+        options.push({ id: 'brave', name: 'Brave Wallet', icon: braveStandardWallet?.icon || '', braveProvider })
       }
 
       const standardOptions = discovered
@@ -470,7 +471,7 @@ function App() {
               <div className="wallet-options">
                 {availableWallets.map((wallet) => (
                   <button className="wallet-option" type="button" key={wallet.id} disabled={walletLoading} onClick={() => void connectWallet(wallet)}>
-                    {wallet.id === 'brave' ? <BraveWalletIcon /> : wallet.icon ? <img src={wallet.icon} alt="" /> : <span className="wallet-option-icon">{wallet.name.slice(0, 1)}</span>}
+                    {wallet.id === 'brave' ? wallet.icon ? <img src={wallet.icon} alt="" /> : <BraveWalletIcon /> : wallet.icon ? <img src={wallet.icon} alt="" /> : <span className="wallet-option-icon">{wallet.name.slice(0, 1)}</span>}
                     <span>{wallet.name}</span>
                     <span className="wallet-option-arrow">↗</span>
                   </button>
