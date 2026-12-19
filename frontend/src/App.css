@@ -172,3 +172,7 @@ tbody td { height: 68px; padding: 8px 14px; font-size: 12px; }
 .wallet-empty p { margin: 0 0 7px; font-weight: 650; }
 .wallet-empty span,.wallet-modal-note { color: #8794a8; font-size: 11px; line-height: 1.6; }
 .wallet-modal-note { margin: 17px 0 0; }
+
+
+/* Native Brave Wallet brand mark in the wallet picker */
+.wallet-option-brave-icon { width: 30px; height: 30px; flex: 0 0 30px; display: block; }
