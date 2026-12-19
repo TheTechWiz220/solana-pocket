@@ -83,6 +83,24 @@ const compact = (value: number) =>
     maximumFractionDigits: 2,
   }).format(value)
 
+function BraveWalletIcon() {
+  return (
+    <svg
+      className="wallet-option-brave-icon"
+      viewBox="0 0 32 32"
+      role="img"
+      aria-label="Brave Wallet"
+      xmlns="http://www.w3.org/2000/svg"
+    >
+      <path d="M16 1.8 28 6.2l-1.1 12.1L16 30.2 5.1 18.3 4 6.2 16 1.8Z" fill="#FB542B" />
+      <path d="M9.1 11.1 12 8.6l4-.8 4 .8 2.9 2.5-.9 7.1-6 6.1-6-6.1-.9-7.1Z" fill="#FFF" />
+      <path d="m11.1 12.4 2.1-1.1 2.8.8 2.8-.8 2.1 1.1-1.2 2.2-1.6.7.7 2.1-2.8 2.3-2.8-2.3.7-2.1-1.6-.7-1.2-2.2Z" fill="#FB542B" />
+      <circle cx="13.7" cy="14" r=".8" fill="#FFF" />
+      <circle cx="18.3" cy="14" r=".8" fill="#FFF" />
+    </svg>
+  )
+}
+
 function Sparkline({ values, positive }: { values: number[]; positive: boolean }) {
   if (!values?.length) return <span className="spark-empty">—</span>
   const min = Math.min(...values)
@@ -452,7 +470,7 @@ function App() {
               <div className="wallet-options">
                 {availableWallets.map((wallet) => (
                   <button className="wallet-option" type="button" key={wallet.id} disabled={walletLoading} onClick={() => void connectWallet(wallet)}>
-                    {wallet.icon ? <img src={wallet.icon} alt="" /> : <span className="wallet-option-icon">B</span>}
+                    {wallet.id === 'brave' ? <BraveWalletIcon /> : wallet.icon ? <img src={wallet.icon} alt="" /> : <span className="wallet-option-icon">{wallet.name.slice(0, 1)}</span>}
                     <span>{wallet.name}</span>
                     <span className="wallet-option-arrow">↗</span>
                   </button>
