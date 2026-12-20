@@ -134,7 +134,7 @@ function App() {
 
       // Brave exposes a Phantom-compatible provider, so identify it explicitly first.
       if (braveProvider?.isBraveWallet === true) {
-        options.push({ id: 'brave', name: 'Brave Wallet', icon: '', braveProvider })
+        options.push({ id: 'brave', name: 'Brave Wallet', icon: '/wallets/brave.svg', braveProvider })
       }
 
       const standardOptions = discovered
